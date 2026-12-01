@@ -7,7 +7,7 @@ from typing import Any
 
 import fitz
 import pytesseract
-from PIL import Image
+from PIL import Image, ImageOps
 
 from backend.app.services.classifier import (
     DOCUMENT_CATEGORY_MAP,
@@ -60,6 +60,40 @@ def _extract_dates(text: str) -> list[str]:
     return re.findall(pattern, text, flags=re.IGNORECASE)
 
 
+def _prepare_image_for_ocr(image: Image.Image) -> Image.Image:
+    """Normalize EXIF orientation and composite transparent images onto a white background."""
+    image = ImageOps.exif_transpose(image)
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (255, 255, 255))
+        background.paste(rgba, mask=rgba.split()[3])
+        return background
+    return image.convert("RGB")
+
+
+def _ocr_image_with_fallback(image: Image.Image) -> str:
+    """Run Tesseract OCR with progressive preprocessing fallbacks when default pass is empty."""
+    rgb = _prepare_image_for_ocr(image)
+    try:
+        text = pytesseract.image_to_string(rgb).strip()
+        if text:
+            return text
+
+        # Fallback: upscale small images, convert to grayscale + autocontrast, try alternative PSMs
+        gray = ImageOps.grayscale(rgb)
+        if min(gray.size) < 1200:
+            gray = gray.resize((gray.width * 2, gray.height * 2), Image.Resampling.LANCZOS)
+        enhanced = ImageOps.autocontrast(gray)
+
+        for config in ("--psm 6", "--psm 11"):
+            text = pytesseract.image_to_string(enhanced, config=config).strip()
+            if text:
+                return text
+    except (pytesseract.TesseractError, OSError):
+        return ""
+    return ""
+
+
 def extract_text_from_pdf(pdf_bytes: bytes) -> str:
     text_chunks: list[str] = []
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
@@ -75,7 +109,9 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
         for page in doc:
             pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
             image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-            text_chunks.append(pytesseract.image_to_string(image))
+            ocr_text = _ocr_image_with_fallback(image)
+            if ocr_text:
+                text_chunks.append(ocr_text)
 
         return "\n".join(text_chunks).strip()
     finally:
@@ -83,8 +119,8 @@ def extract_text_from_pdf(pdf_bytes: bytes) -> str:
 
 
 def extract_text_from_image(file_bytes: bytes) -> str:
-    image = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-    return pytesseract.image_to_string(image).strip()
+    image = Image.open(io.BytesIO(file_bytes))
+    return _ocr_image_with_fallback(image)
 
 
 def extract_text_from_file(filename: str, file_bytes: bytes) -> str:

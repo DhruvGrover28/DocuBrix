@@ -146,12 +146,12 @@ export async function fetchDocumentById(documentId) {
 }
 
 export async function uploadDocument(file, onUploadProgress) {
+  if (!file) {
+    throw new Error('No file selected for upload.')
+  }
   const formData = new FormData()
-  formData.append('file', file)
+  formData.append('file', file, file.name || 'document')
   const response = await api.post('/documents/upload', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
     onUploadProgress,
   })
   return response.data
@@ -159,11 +159,8 @@ export async function uploadDocument(file, onUploadProgress) {
 
 export async function uploadDocumentsBulk(files, onUploadProgress) {
   const formData = new FormData()
-  files.forEach((file) => formData.append('files', file))
+  files.forEach((file) => formData.append('files', file, file.name || 'document'))
   const response = await api.post('/documents/upload/bulk', formData, {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
     onUploadProgress,
   })
   return response.data

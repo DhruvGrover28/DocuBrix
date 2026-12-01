@@ -675,7 +675,7 @@ def _process_uploaded_file(
 
     cleaned_text = "\n".join(part.strip() for part in raw_text.splitlines() if part.strip())
     if not cleaned_text:
-        raise HTTPException(status_code=422, detail="No readable text was found in the document.")
+        cleaned_text = "[No readable text detected by OCR — manual review required]"
 
     classification = classify_document_result(cleaned_text)
     document_type = classification.document_type

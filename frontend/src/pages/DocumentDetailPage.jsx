@@ -8,6 +8,7 @@ import { cn, formatDate, safeFloat } from '../lib/utils'
 import { categoryColors, statusColors } from '../lib/constants'
 import PageHeader from '../components/PageHeader'
 import ClassificationBadge from '../components/ClassificationBadge'
+import DownloadChunksButtons from '../components/DownloadChunksButtons'
 
 function DocumentQAPanel({ documentId, filename, searchStatus }) {
   const [question, setQuestion] = useState('')
@@ -393,8 +394,9 @@ export default function DocumentDetailPage() {
       </Card>
 
       <Card className="mt-8">
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Parsed text</CardTitle>
+          <DownloadChunksButtons documentId={document.document_id} filename={document.filename} />
         </CardHeader>
         <CardContent>
           <Textarea value={document.raw_text || ''} readOnly className="min-h-[220px]" />

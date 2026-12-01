@@ -19,6 +19,7 @@ import { categoryColors, statusColors } from '../lib/constants'
 import PageHeader from '../components/PageHeader'
 import StatCard from '../components/StatCard'
 import ClassificationBadge from '../components/ClassificationBadge'
+import DownloadChunksButtons from '../components/DownloadChunksButtons'
 import { DEMO_PRESETS } from '../data/demoPresets'
 
 const MAX_CONCURRENT_UPLOADS = 3
@@ -657,8 +658,9 @@ export default function ProcessingPage() {
           </div>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle>Extracted text</CardTitle>
+              <DownloadChunksButtons documentId={documentResult.document_id} filename={documentResult.filename} />
             </CardHeader>
             <CardContent>
               <Textarea value={documentResult.raw_text || ''} readOnly className="min-h-[180px]" />

@@ -174,3 +174,50 @@ def test_upload_upsert_deduplication(monkeypatch) -> None:
         updated = s.query(Document).filter(Document.id == doc_id_1).first()
         assert "Acme 2" in updated.raw_text
 
+
+def test_bulk_upload_partial_failure_and_success_sqlite(monkeypatch) -> None:
+    from fastapi import BackgroundTasks, UploadFile
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from backend.app.db.database import Base
+    from backend.app.models.user import User
+    from backend.app.models.document import Document
+    from backend.app.main import upload_documents_bulk
+
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=test_engine)
+    TestSession = sessionmaker(bind=test_engine)
+
+    monkeypatch.setattr("backend.app.main.SessionLocal", TestSession)
+
+    user_id = str(uuid.uuid4())
+    user = User(id=user_id, name="Bulk Tester", email="bulk@example.com", role="user")
+
+    files = [
+        UploadFile(filename="invoice_a.txt", file=io.BytesIO(b"Invoice #101\nVendor: Alpha Corp\nTotal: $250.00")),
+        UploadFile(filename="bad_archive.zip", file=io.BytesIO(b"PK\x03\x04")),
+        UploadFile(filename="receipt_b.txt", file=io.BytesIO(b"Receipt #202\nMerchant: Beta Store\nTotal: $42.50")),
+    ]
+
+    result = upload_documents_bulk(background_tasks=BackgroundTasks(), files=files, user=user)
+
+    assert result["total"] == 3
+    assert result["succeeded"] == 2
+    assert result["failed"] == 1
+    assert len(result["results"]) == 3
+    assert result["results"][0]["status"] == "success"
+    assert result["results"][0]["document"]["filename"] == "invoice_a.txt"
+    assert result["results"][1]["status"] == "failed"
+    assert "Unsupported file type" in result["results"][1]["error"]
+    assert result["results"][2]["status"] == "success"
+    assert result["results"][2]["document"]["filename"] == "receipt_b.txt"
+
+    with TestSession() as s:
+        assert s.query(Document).filter(Document.owner_id == user_id).count() == 2
+
+

@@ -646,12 +646,12 @@ def generate_document_embeddings_bg(document_id: str, owner_id: str) -> None:
         )
 
 
-@app.post("/documents/upload")
-def upload_document(
+def _process_uploaded_file(
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    file: UploadFile,
+    user: User,
 ) -> dict[str, Any]:
+    """Extract, classify, validate, persist, and schedule embeddings for one uploaded file."""
     if not file.filename:
         raise HTTPException(status_code=400, detail="A file is required for document processing.")
 
@@ -814,6 +814,65 @@ def upload_document(
         background_tasks.add_task(generate_document_embeddings_bg, document_id, user.id)
 
     return record
+
+
+@app.post("/documents/upload")
+def upload_document(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    return _process_uploaded_file(background_tasks, file, user)
+
+
+@app.post("/documents/upload/bulk")
+def upload_documents_bulk(
+    background_tasks: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Process multiple uploaded documents in a batch without aborting on individual failures."""
+    if not files:
+        raise HTTPException(status_code=400, detail="At least one file is required for bulk document processing.")
+
+    results: list[dict[str, Any]] = []
+    succeeded = 0
+    failed = 0
+
+    for file in files:
+        fname = (file.filename or "unnamed").strip() or "unnamed"
+        try:
+            record = _process_uploaded_file(background_tasks, file, user)
+            results.append({
+                "filename": fname,
+                "status": "success",
+                "document": record,
+                "error": None,
+            })
+            succeeded += 1
+        except HTTPException as exc:
+            results.append({
+                "filename": fname,
+                "status": "failed",
+                "document": None,
+                "error": str(exc.detail),
+            })
+            failed += 1
+        except Exception:
+            results.append({
+                "filename": fname,
+                "status": "failed",
+                "document": None,
+                "error": "Unexpected error during document processing.",
+            })
+            failed += 1
+
+    return {
+        "total": len(files),
+        "succeeded": succeeded,
+        "failed": failed,
+        "results": results,
+    }
 
 
 @app.post("/documents/{document_id}/ask")

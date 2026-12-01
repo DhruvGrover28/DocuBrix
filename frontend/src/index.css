@@ -161,3 +161,21 @@ body {
 .cmd-panel {
   animation: fadeIn 0.15s ease-out;
 }
+
+/* ── Smooth animated progress bar sheen ── */
+@keyframes progressSheen {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.progress-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.progress-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: progressSheen 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
